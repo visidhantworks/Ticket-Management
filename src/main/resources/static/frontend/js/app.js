@@ -17,6 +17,7 @@ const ticketPaths = {
 };
 const ticketStatuses = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
 const ticketPriorities = ['LOW', 'MEDIUM', 'HIGH'];
+const csrfSafeMethods = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
 const $ = id => document.getElementById(id);
 
 function element(tag, className = '', text = '') {
@@ -42,6 +43,7 @@ function panel(title, ...children) {
 }
 
 let toastTimer;
+let csrfRequest;
 
 function showToast(message) {
   const toast = $('toast');
@@ -63,6 +65,16 @@ async function api(path, { method = 'GET', body } = {}) {
     payload = JSON.stringify(body);
   }
 
+  const requiresCsrf = !csrfSafeMethods.has(method);
+  if (requiresCsrf) {
+    csrfRequest ??= api('/api/auth/csrf').catch(error => {
+      csrfRequest = undefined;
+      throw error;
+    });
+    const { headerName, token } = await csrfRequest;
+    headers.set(headerName, token);
+  }
+
   const response = await fetch(path, { method, headers, body: payload });
   const text = await response.text();
   const contentType = response.headers.get('content-type') ?? '';
@@ -72,6 +84,9 @@ async function api(path, { method = 'GET', body } = {}) {
   }
 
   if (!response.ok) {
+    if (requiresCsrf && response.status === 403) {
+      csrfRequest = undefined;
+    }
     const message = typeof data === 'string' ? data : data?.message ?? data?.error;
     throw new Error(message || 'Request failed (' + response.status + ')');
   }

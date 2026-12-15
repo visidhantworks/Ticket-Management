@@ -5,7 +5,9 @@ import com.sidhant.ticket_management.dto.response.LoginResponse;
 import com.sidhant.ticket_management.security.JwtService;
 import com.sidhant.ticket_management.service.AuthService;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -18,6 +20,11 @@ public class AuthController {
     public AuthController(AuthService authService , JwtService jwtService) {
         this.authService = authService;
         this.jwtService = jwtService;
+    }
+
+    @GetMapping("/csrf")
+    public ResponseEntity<CsrfToken> csrfToken(CsrfToken token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(token);
     }
 
     @PostMapping("/login")

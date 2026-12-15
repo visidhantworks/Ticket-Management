@@ -192,6 +192,11 @@ http://localhost:8080
 
 ## Testing Flow
 
+The portal handles CSRF tokens automatically. In Postman or another API client,
+call `GET /api/auth/csrf` before login. Keep the `XSRF-TOKEN` cookie and send the
+response's `token` in the header named by `headerName` on each write request.
+Protected routes also require the bearer JWT returned by login.
+
 ``` text
 Login
   -> Create Ticket
