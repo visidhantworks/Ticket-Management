@@ -1,6 +1,6 @@
 package com.sidhant.ticket_management.security;
 
-import com.sidhant.ticket_management.entity.User;
+import com.sidhant.ticket_management.entity.Role;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,11 +22,11 @@ public class JwtService {
         );
     }
 
-    public String generateToken(User user, String sessionId) {
+    public String generateToken(String email, Role role, String sessionId) {
 
     return Jwts.builder()
-            .subject(user.getEmail())
-            .claim("role", user.getRole().name())
+            .subject(email)
+            .claim("role", role.name())
             .claim("sessionId", sessionId)
             .issuedAt(new Date())
             .expiration(new Date(System.currentTimeMillis() + 1000 * 60 * 60))

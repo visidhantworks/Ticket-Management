@@ -1,4 +1,6 @@
 package com.sidhant.ticket_management.service;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import com.sidhant.ticket_management.dto.request.CreateTicketRequest;
 import com.sidhant.ticket_management.entity.BankingClient;
@@ -292,7 +294,7 @@ public CommentResponse addComment(Long ticketId,String supportEngineerEmail,Stri
     ticketComment.setComment(commentText);
     ticketComment.setTicket(ticket);
     ticketComment.setSupportEngineer(supportEngineer);
-    ticketComment.setCreatedAt(java.time.LocalDateTime.now());
+    ticketComment.setCreatedAt(LocalDateTime.now(ZoneId.systemDefault()));
      
     TicketComment savedComment =
             ticketCommentRepository.save(ticketComment);
@@ -347,7 +349,7 @@ private void recordHistory(Ticket ticket, User performedBy, String action,String
     history.setPerformedBy(performedBy);
     history.setAction(action);
     history.setDetails(details);
-    history.setCreatedAt(java.time.LocalDateTime.now());
+    history.setCreatedAt(LocalDateTime.now(ZoneId.systemDefault()));
 
     ticketHistoryRepository.save(history);
 }
@@ -371,20 +373,6 @@ public List<TicketHistoryResponse> getTicketHistory(Long ticketId) {
             .toList();
 }
 public List<TicketResponse> getAllTickets() {
-
-    return ticketRepository
-            .findAll()
-            .stream()
-            .map(ticket -> new TicketResponse(
-                    ticket.getId(),
-                    ticket.getBankingClient().getName(),
-                    ticket.getTitle(),
-                    ticket.getDescription(),
-                    ticket.getCategory(),
-                    ticket.getPriority(),
-                    ticket.getStatus(),
-                    ticket.getAttachment()
-            ))
-            .toList();
+    return ticketRepository.findAllTicketResponses();
 }
 }

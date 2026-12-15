@@ -20,6 +20,7 @@ import javax.crypto.SecretKey;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -97,7 +98,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             if (!userSession.isActive() ||
                     userSession.getExpiresAt()
-                            .isBefore(LocalDateTime.now())) {
+                            .isBefore(LocalDateTime.now(ZoneId.systemDefault()))) {
 
                 SecurityContextHolder.clearContext();
                 filterChain.doFilter(request, response);

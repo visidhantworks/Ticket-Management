@@ -16,7 +16,7 @@ import jakarta.persistence.Table;
 public class UserSession {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private long Id;
+    private long id;
     @OneToOne
     @JoinColumn(name = "user_id", nullable = false , unique = true)
     private User user;
@@ -31,13 +31,13 @@ public class UserSession {
     private LocalDateTime expiresAt;
 
     @Column(nullable = false)
-    private Boolean active;
+    private boolean active;
 
     public long getId(){
-        return this.Id;
+        return id;
     }
-     public void setId(long Id){
-        this.Id = Id;
+     public void setId(long id){
+        this.id = id;
     }
     public User getUser(){
         return this.user;

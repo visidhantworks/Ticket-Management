@@ -1,20 +1,24 @@
 package com.sidhant.ticket_management.controller;
 
 import com.sidhant.ticket_management.dto.request.AssignTicketRequest;
-import com.sidhant.ticket_management.dto.request.CreateRequestorRequest;
-import com.sidhant.ticket_management.dto.request.CreateSupportEngineerRequest;
+import com.sidhant.ticket_management.dto.request.CreateUserRequest;
+import com.sidhant.ticket_management.dto.response.AdminDashboardResponse;
+import com.sidhant.ticket_management.dto.response.AdminTicketPageResponse;
+import com.sidhant.ticket_management.dto.response.SupportEngineerResponse;
 import com.sidhant.ticket_management.dto.response.SupportPerformanceResponse;
+import com.sidhant.ticket_management.dto.response.TicketHistoryResponse;
 import com.sidhant.ticket_management.dto.response.TicketResponse;
-import com.sidhant.ticket_management.entity.User;
 import com.sidhant.ticket_management.service.AdminService;
 import com.sidhant.ticket_management.service.TicketService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -57,7 +61,7 @@ public class AdminController {
     @PostMapping("/users/requestor")
     @ResponseStatus(HttpStatus.CREATED)
     public void createRequestor(
-            @Valid @RequestBody CreateRequestorRequest request) {
+            @Valid @RequestBody CreateUserRequest request) {
                 adminService.createRequestor(
                 request.getName(),
                 request.getEmail(),
@@ -67,7 +71,7 @@ public class AdminController {
     @PostMapping("/users/support")
     @ResponseStatus(HttpStatus.CREATED)
     public void createSupportEngineer(
-            @Valid @RequestBody CreateSupportEngineerRequest request) {
+            @Valid @RequestBody CreateUserRequest request) {
 
         adminService.createSupportEngineer(
                 request.getName(),
@@ -76,10 +80,22 @@ public class AdminController {
         );
     }
     @GetMapping("/users/support")
-    public List<User> getSupportEngineers() {
-
+    public List<SupportEngineerResponse> getSupportEngineers() {
         return adminService.getSupportEngineers();
     }
+
+    @GetMapping("/dashboard")
+    public AdminDashboardResponse getDashboard() {
+        return adminService.getDashboard();
+    }
+
+    @GetMapping("/tickets/page")
+    public AdminTicketPageResponse getTicketPage(
+            @RequestParam(required = false) @Positive Long before,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return adminService.getTicketPage(before, size);
+    }
+
     @GetMapping("/support/performance")
     public List<SupportPerformanceResponse> getSupportPerformance() {
 
@@ -91,9 +107,9 @@ public class AdminController {
         return ticketService.getAllTickets();
     }
     @GetMapping("/tickets/{ticketId}/history")
-    public ResponseEntity<?> getTicketHistory(
+    public List<TicketHistoryResponse> getTicketHistory(
             @PathVariable Long ticketId) {
-        return ResponseEntity.ok(ticketService.getTicketHistory(ticketId));
+        return ticketService.getTicketHistory(ticketId);
     }
         
     @GetMapping("/tickets/{ticketId}")

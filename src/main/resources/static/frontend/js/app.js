@@ -1,231 +1,630 @@
-const API_BASE =  '';
-const state = { token: localStorage.getItem('tm_token'), role: localStorage.getItem('tm_role'), email: localStorage.getItem('tm_email') };
-const $ = (id) => document.getElementById(id);
-
-function showToast(message){const t=$('toast');t.textContent=message;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2800)}
-function esc(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
-function authHeaders(json=true){const h={};if(json)h['Content-Type']='application/json';if(state.token)h.Authorization=`Bearer ${state.token}`;return h}
-async function api(path,options={}){const res=await fetch(API_BASE+path,{...options,headers:{...authHeaders(options.body!==undefined),...(options.headers||{})}});let data=null;try{data=await res.json()}catch{try{data=await res.text()}catch{}}
- if(!res.ok){throw new Error(typeof data==='string'?data:(data?.message||data?.error||`Request failed (${res.status})`))}return data}
-function setSession(data,email){state.token=data.token;state.role=String(data.role);state.email=email;localStorage.setItem('tm_token',state.token);localStorage.setItem('tm_role',state.role);localStorage.setItem('tm_email',email)}
-function logout(callApi=true){const token=state.token;if(callApi&&token)fetch(API_BASE+'/api/auth/logout',{method:'POST',headers:{Authorization:`Bearer ${token}`}}).catch(()=>{});localStorage.removeItem('tm_token');localStorage.removeItem('tm_role');localStorage.removeItem('tm_email');state.token=null;state.role=null;state.email=null;$('appScreen').classList.add('hidden');$('loginScreen').classList.remove('hidden');$('loginForm').reset();}
-function navItems(){if(state.role==='REQUESTOR')return [['home','Overview'],['tickets','My Tickets'],['create','Create Ticket']];if(state.role==='SUPPORT_ENGINEER')return [['home','Overview'],['assigned','Assigned Tickets']];return [['home','Overview'],['all','All Tickets'],['users','Support Engineers'],['performance','Performance'],['create-user','Create User']];}
-function renderNav(active='home'){const n=$('sidebarNav');n.innerHTML=navItems().map(([id,label])=>`<button class="nav-btn ${active===id?'active':''}" data-page="${id}">▸ <span>${label}</span></button>`).join('');n.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>navigate(b.dataset.page));$('logoutBtn').onclick=()=>logout(true)}
-function startApp(){ $('loginScreen').classList.add('hidden');$('appScreen').classList.remove('hidden');$('userEmail').textContent=state.email||'User';$('userRole').textContent=state.role||'ROLE'; $('userInitial').textContent=(state.email||'U')[0].toUpperCase(); navigate('home') }
-function navigate(page){renderNav(page);$('pageTitle').textContent=navItems().find(x=>x[0]===page)?.[1]||'Dashboard';const fn=pages[page]||pages.home;fn()}
-function statCards(items){return `<div class="stats">${items.map(x=>`<div class="stat"><span>${esc(x[0])}</span><strong>${esc(x[1])}</strong></div>`).join('')}</div>`}
-function ticketTable(tickets,actions=true){if(!tickets?.length)return '<div class="empty">No tickets found.</div>';return `<div class="table-wrap"><table class="table"><thead><tr><th>ID</th><th>Title</th><th>Client</th><th>Priority</th><th>Status</th>${actions?'<th>Action</th>':''}</tr></thead><tbody>${tickets.map(t=>`<tr><td>#${esc(t.id)}</td><td><strong>${esc(t.title)}</strong></td><td>${esc(t.bankingClient)}</td><td><span class="badge ${esc(t.priority)}">${esc(t.priority)}</span></td><td><span class="badge ${esc(t.status)}">${esc(t.status)}</span></td>${actions?`<td><button class="small-btn" onclick="viewTicket(${t.id})">View</button></td>`:''}</tr>`).join('')}</tbody></table></div>`}
-async function loadTickets(path){$('pageContent').innerHTML='<div class="loading">Loading...</div>';try{const data=await api(path);return Array.isArray(data)?data:[]}catch(e){$('pageContent').innerHTML=`<div class="panel error"><h3>Dashboard could not load</h3><p>${esc(e.message)}</p><p class="muted">Your login was successful. This is an API/dashboard error, not a login error.</p><button class="small-btn" onclick="navigate('home')">Retry</button></div>`;return null}}
-const pages={
- home:async()=>{const role=state.role;if(role==='REQUESTOR'){const t=(await loadTickets('/api/tickets/my-tickets'))||[]; if($('pageContent').querySelector('.error')) return; $('pageContent').innerHTML=statCards([['My tickets',t.length],['Open',t.filter(x=>x.status==='OPEN').length],['In progress',t.filter(x=>x.status==='IN_PROGRESS').length],['Resolved',t.filter(x=>x.status==='RESOLVED').length]])+`<div class="panel"><div class="panel-head"><h3>Recent tickets</h3><button class="small-btn primary" onclick="navigate('create')">+ New ticket</button></div>${ticketTable(t.slice(0,8))}</div>`}
- else if(role==='SUPPORT_ENGINEER'){const t=(await loadTickets('/api/support/tickets'))||[]; if($('pageContent').querySelector('.error')) return; const o=(await loadTickets('/api/support/tickets/open'))||[]; if($('pageContent').querySelector('.error')) return; $('pageContent').innerHTML=statCards([['Assigned',t.length],['Open',t.filter(x=>x.status==='OPEN').length],['In progress',t.filter(x=>x.status==='IN_PROGRESS').length],['Open queue',o.length]])+`<div class="panel"><div class="panel-head"><h3>Assigned tickets</h3></div>${ticketTable(t.slice(0,8))}</div>`}
- else {const t=(await loadTickets('/api/admin/tickets'))||[]; if($('pageContent').querySelector('.error')) return; const s=(await loadTickets('/api/admin/users/support'))||[]; if($('pageContent').querySelector('.error')) return; $('pageContent').innerHTML=statCards([['All tickets',t.length],['Open',t.filter(x=>x.status==='OPEN').length],['In progress',t.filter(x=>x.status==='IN_PROGRESS').length],['Support engineers',s.length]])+`<div class="panel"><div class="panel-head"><h3>Latest tickets</h3></div>${ticketTable(t.slice(0,10))}</div>`}},
- tickets:async()=>{const t=(await loadTickets('/api/tickets/my-tickets'))||[];if($('pageContent').querySelector('.error')) return;$('pageContent').innerHTML=`<div class="panel"><div class="panel-head"><h3>My Tickets</h3><button class="small-btn primary" onclick="navigate('create')">+ Create ticket</button></div>${ticketTable(t)}</div>`},
- assigned:async()=>{const t=(await loadTickets('/api/support/tickets'))||[];if($('pageContent').querySelector('.error')) return;$('pageContent').innerHTML=`<div class="panel"><div class="panel-head"><h3>Assigned Tickets</h3></div>${ticketTable(t)}</div>`},
- open:async()=>{const t=(await loadTickets('/api/support/tickets/open'))||[];if($('pageContent').querySelector('.error')) return;$('pageContent').innerHTML=`<div class="panel"><div class="panel-head"><h3>Open Queue</h3></div>${ticketTable(t)}</div>`},
- all:async()=>{const t=(await loadTickets('/api/admin/tickets'))||[];if($('pageContent').querySelector('.error')) return;$('pageContent').innerHTML=`<div class="panel"><div class="panel-head"><h3>All Tickets</h3></div>${ticketTable(t)}</div>`},
- create:()=>{$('pageContent').innerHTML=`<div class="panel"><div class="panel-head"><h3>Create Ticket</h3></div><form id="ticketForm" class="form-grid"><div><label class="form-label">Banking Client ID</label><input class="form-control" name="bankingClientId" type="number" required></div><div><label class="form-label">Title</label><input class="form-control" name="title" required></div><div class="full-span"><label class="form-label">Description</label><textarea class="form-control" name="description" rows="5" required></textarea></div><div><label class="form-label">Category</label><select class="form-control" name="category"><option value="LOGIN">Login</option><option value="PAYMENT">Payment</option><option value="ACCOUNT">Account</option><option value="TECHNICAL">Technical</option><option value="OTHER">Other</option></select></div><div><label class="form-label">Priority</label><select class="form-control" name="priority"><option>LOW</option><option selected>MEDIUM</option><option>HIGH</option></select></div><div><label class="form-label">Attachment</label><input class="form-control" name="attachment" placeholder="Optional URL/path"></div><div class="full-span"><button class="primary-btn" type="submit">Create Ticket</button></div></form></div>`;$('ticketForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);const body=Object.fromEntries(f.entries());body.bankingClientId=Number(body.bankingClientId);try{await api('/api/tickets',{method:'POST',body:JSON.stringify(body)});showToast('Ticket created');navigate('tickets')}catch(err){showToast(err.message)}}},
- users:async()=>{const users=await loadTickets('/api/admin/users/support');$('pageContent').innerHTML=`<div class="panel"><div class="panel-head"><h3>Support Engineers</h3></div><div class="list">${users.map(u=>`<div class="list-item"><strong>${esc(u.name)}</strong><p>${esc(u.email)}</p></div>`).join('')||'<div class="empty">No support engineers found.</div>'}</div></div>`},
-performance:async()=>{
-  const p=await loadTickets('/api/admin/support/performance');
-
-  if($('pageContent').querySelector('.error')) return;
-
-  $('pageContent').innerHTML=`
-    <div class="panel">
-      <div class="panel-head">
-        <h3>Support Performance</h3>
-      </div>
-
-      <div class="table-wrap">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Engineer</th>
-              <th>Pending</th>
-              <th>Attended</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            ${
-              p.map(x=>`
-                <tr>
-                  <td><strong>${esc(x.name)}</strong></td>
-                  <td>${x.pendingTickets}</td>
-                  <td>${x.attendedTickets}</td>
-                  <td>
-                    <button
-                      class="small-btn"
-                      onclick="viewSolvedTickets(${x.id}, '${esc(x.name)}')">
-                      View Solved Tickets
-                    </button>
-                  </td>
-                </tr>
-              `).join('')
-              ||
-              '<tr><td colspan="4">No data</td></tr>'
-            }
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `;
-},
- 'create-user':()=>{$('pageContent').innerHTML=`<div class="grid-2"><div class="panel"><h3>Create Requestor</h3><form id="requestorForm"><label class="form-label">Name</label><input class="form-control" name="name" required><label class="form-label">Email</label><input class="form-control" name="email" type="email" required><label class="form-label">Password</label><input class="form-control" name="password" minlength="6" required><button class="primary-btn" style="margin-top:18px">Create Requestor</button></form></div><div class="panel"><h3>Create Support Engineer</h3><form id="supportForm"><label class="form-label">Name</label><input class="form-control" name="name" required><label class="form-label">Email</label><input class="form-control" name="email" type="email" required><label class="form-label">Password</label><input class="form-control" name="password" minlength="6" required><button class="primary-btn" style="margin-top:18px">Create Support Engineer</button></form></div></div>`;bindCreateUser('requestorForm','/api/admin/users/requestor');bindCreateUser('supportForm','/api/admin/users/support')}
+const state = {
+  token: localStorage.getItem('tm_token'),
+  role: localStorage.getItem('tm_role'),
+  email: localStorage.getItem('tm_email')
 };
-function bindCreateUser(id,path){$(id).onsubmit=async e=>{e.preventDefault();const body=Object.fromEntries(new FormData(e.target).entries());try{await api(path,{method:'POST',body:JSON.stringify(body)});showToast('User created successfully');e.target.reset()}catch(err){showToast(err.message)}}}
-window.viewTicket=async(id)=>{
-  const path=state.role==='REQUESTOR'?`/api/tickets/${id}`:state.role==='SUPPORT_ENGINEER'?`/api/support/tickets/${id}`:`/api/admin/tickets/${id}`;
-  try{
-    const t=await api(path);
-    let comments=[];
-    let history=[];
-    if(state.role==='REQUESTOR'){ 
-    comments = await api(`/api/tickets/${id}/comments`);
 
-    try {
-        history = await api(`/api/tickets/${id}/history`);
-    } catch(e) {
-        console.error('History could not be loaded:', e);
-        history = [];
-    }
+const navigation = {
+  REQUESTOR: [['home', 'Overview'], ['tickets', 'My Tickets'], ['create', 'Create Ticket']],
+  SUPPORT_ENGINEER: [['home', 'Overview'], ['assigned', 'Assigned Tickets']],
+  ADMIN: [['home', 'Overview'], ['all', 'All Tickets'], ['users', 'Support Engineers'],
+    ['performance', 'Performance'], ['create-user', 'Create User']]
+};
+const ticketPaths = {
+  REQUESTOR: '/api/tickets',
+  SUPPORT_ENGINEER: '/api/support/tickets',
+  ADMIN: '/api/admin/tickets'
+};
+const ticketStatuses = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
+const ticketPriorities = ['LOW', 'MEDIUM', 'HIGH'];
+const $ = id => document.getElementById(id);
+
+function element(tag, className = '', text = '') {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text ?? '';
+  return node;
 }
-    else history=await api(state.role==='ADMIN'?`/api/admin/tickets/${id}/history`:`/api/support/tickets/${id}/history`);
 
-    let extra='';
-    if(state.role==='SUPPORT_ENGINEER'){
-      extra=`<div class="panel"><h3>Update status</h3><div class="action-row" style="margin-top:14px">${['OPEN','IN_PROGRESS','RESOLVED','CLOSED'].map(s=>`<button class="small-btn" onclick="updateStatus(${id},'${s}')">${s}</button>`).join('')}</div></div>
-      <div class="panel"><h3>Add comment</h3><form id="commentForm" style="margin-top:14px"><textarea id="commentText" class="form-control" rows="4" placeholder="Write a comment for this ticket..." required></textarea><button class="primary-btn" type="submit" style="margin-top:12px">Add Comment</button></form></div>`;
-    }
-    if(state.role==='ADMIN'){
-      let engineers=await api('/api/admin/users/support');
-      extra=`<div class="panel"><h3>Ticket assignment</h3><div class="form-grid" style="margin-top:14px"><div class="full-span"><label class="form-label">Support Engineer</label><select class="form-control" id="engineerSelect"><option value="">Select support engineer</option>${engineers.map(u=>`<option value="${esc(u.id)}">${esc(u.name)} — ${esc(u.email)}</option>`).join('')}</select></div><div><button class="small-btn primary" onclick="assignTicket(${id},false)">Assign</button></div><div><button class="small-btn" onclick="assignTicket(${id},true)">Reassign</button></div></div></div>`;
-    }
-    document.body.insertAdjacentHTML('beforeend',`<div class="modal" id="ticketModal"><div class="modal-card"><div class="modal-head"><h3>#${esc(t.id)} · ${esc(t.title)}</h3><button class="close" onclick="document.getElementById('ticketModal').remove()">✕</button></div><div class="panel" style="margin-top:18px"><p>${esc(t.description)}</p><p><span class="badge ${esc(t.priority)}">${esc(t.priority)}</span> <span class="badge ${esc(t.status)}">${esc(t.status)}</span></p><p class="muted">Client: ${esc(t.bankingClient)} · Category: ${esc(t.category)}</p></div>${extra}${comments.length?`<div class="panel"><h3>Comments</h3>${comments.map(c=>`<div class="list-item"><strong>${esc(c.supportEngineer)}</strong><p>${esc(c.comment)}</p></div>`).join('')}</div>`:''}${history.length?`<div class="panel"><h3>History</h3>${history.map(h=>`<div class="list-item"><strong>${esc(h.action)} · ${esc(h.performedBy)}</strong><p>${esc(h.details)} · ${esc(h.createdAt)}</p></div>`).join('')}</div>`:''}</div></div>`);
-    if(state.role==='SUPPORT_ENGINEER'){
-      const form=document.getElementById('commentForm');
-      form?.addEventListener('submit', async (e)=>{
-        e.preventDefault();
-        const text=document.getElementById('commentText')?.value.trim();
-        if(!text) return;
-        try{
-          await api(`/api/support/tickets/${id}/comments`,{method:'POST',body:JSON.stringify({comment:text})});
-          showToast('Comment added successfully');
-          document.getElementById('ticketModal')?.remove();
-          await viewTicket(id);
-        }catch(e){showToast(e.message)}
-      });
-    }
-  }catch(e){showToast(e.message)}
-};
-window.assignTicket=async(id,reassign)=>{
-  const engineerId=Number(document.getElementById('engineerSelect')?.value);
-  if(!engineerId){showToast('Please select a support engineer');return;}
-  const action=reassign?'reassign':'assign';
-  try{await api(`/api/admin/tickets/${id}/${action}`,{method:'POST',body:JSON.stringify({supportEngineerId:engineerId})});showToast(reassign?'Ticket reassigned successfully':'Ticket assigned successfully');document.getElementById('ticketModal')?.remove();navigate('all')}catch(e){showToast(e.message)}};
-window.updateStatus=async(id,status)=>{try{await api(`/api/support/tickets/${id}/status`,{method:'POST',body:JSON.stringify({status})});showToast('Status updated');document.getElementById('ticketModal')?.remove();navigate('assigned')}catch(e){showToast(e.message)}};
-$('togglePassword').onclick=()=>{const p=$('password');p.type=p.type==='password'?'text':'password';$('togglePassword').textContent=p.type==='password'?'Show':'Hide'};
-$('loginForm').onsubmit=async e=>{e.preventDefault();$('loginError').textContent='';$('loginBtn').disabled=true;$('loginBtn').textContent='Signing in...';try{const email=$('email').value.trim();const data=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email,password:$('password').value})});setSession(data,email);startApp()}catch(err){$('loginError').textContent=err.message||'Login failed'}finally{$('loginBtn').disabled=false;$('loginBtn').textContent='Sign in'}};
-if(state.token&&state.role&&state.email)startApp();
-window.viewSolvedTickets=async(engineerId, engineerName)=>{
-  try{
+function button(text, onClick, className = 'small-btn') {
+  const control = element('button', className, text);
+  control.type = 'button';
+  control.addEventListener('click', onClick);
+  return control;
+}
 
-    const tickets = await api(
-      `/api/admin/support/${engineerId}/solved-tickets`
-    );
+function panel(title, ...children) {
+  const section = element('div', 'panel');
+  const heading = element('div', 'panel-head');
+  heading.append(element('h3', '', title));
+  section.append(heading, ...children);
+  return section;
+}
 
-    const existing = document.getElementById('solvedTicketsModal');
-    if(existing) existing.remove();
+let toastTimer;
 
-    document.body.insertAdjacentHTML('beforeend',`
-      <div class="modal" id="solvedTicketsModal">
+function showToast(message) {
+  const toast = $('toast');
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
+}
 
-        <div class="modal-card">
-
-          <div class="modal-head">
-            <h3>Solved Tickets · ${esc(engineerName)}</h3>
-
-            <button
-              class="close"
-              onclick="document.getElementById('solvedTicketsModal').remove()">
-              ✕
-            </button>
-          </div>
-
-          <div style="margin-top:18px">
-
-            ${
-              tickets.length
-              ?
-              `<div class="table-wrap">
-                <table class="table">
-
-                  <thead>
-                    <tr>
-                      <th>ID</th>
-                      <th>Title</th>
-                      <th>Client</th>
-                      <th>Priority</th>
-                      <th>Status</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    ${
-                      tickets.map(t=>`
-                        <tr>
-
-                          <td>#${esc(t.id)}</td>
-
-                          <td>
-                            <strong>${esc(t.title)}</strong>
-                          </td>
-
-                          <td>${esc(t.bankingClient)}</td>
-
-                          <td>
-                            <span class="badge ${esc(t.priority)}">
-                              ${esc(t.priority)}
-                            </span>
-                          </td>
-
-                          <td>
-                            <span class="badge ${esc(t.status)}">
-                              ${esc(t.status)}
-                            </span>
-                          </td>
-
-                          <td>
-                            <button
-                              class="small-btn"
-                              onclick="viewTicket(${t.id})">
-                              View History
-                            </button>
-                          </td>
-
-                        </tr>
-                      `).join('')
-                    }
-                  </tbody>
-
-                </table>
-              </div>`
-              :
-              `<div class="empty">
-                No solved tickets found for this engineer.
-              </div>`
-            }
-
-          </div>
-
-        </div>
-      </div>
-    `);
-
-  }catch(e){
-    showToast(e.message);
+async function api(path, { method = 'GET', body } = {}) {
+  const headers = new Headers();
+  if (state.token) {
+    headers.set('Authorization', 'Bearer ' + state.token);
   }
+
+  let payload;
+  if (body !== undefined) {
+    headers.set('Content-Type', 'application/json');
+    payload = JSON.stringify(body);
+  }
+
+  const response = await fetch(path, { method, headers, body: payload });
+  const text = await response.text();
+  const contentType = response.headers.get('content-type') ?? '';
+  let data = text;
+  if (text && contentType.includes('json')) {
+    data = JSON.parse(text);
+  }
+
+  if (!response.ok) {
+    const message = typeof data === 'string' ? data : data?.message ?? data?.error;
+    throw new Error(message || 'Request failed (' + response.status + ')');
+  }
+  return data;
+}
+
+function setSession(data, email) {
+  state.token = data.token;
+  state.role = data.role;
+  state.email = email;
+  localStorage.setItem('tm_token', state.token);
+  localStorage.setItem('tm_role', state.role);
+  localStorage.setItem('tm_email', state.email);
+}
+
+async function logout() {
+  const signOut = api('/api/auth/logout', { method: 'POST' });
+  localStorage.removeItem('tm_token');
+  localStorage.removeItem('tm_role');
+  localStorage.removeItem('tm_email');
+  state.token = null;
+  state.role = null;
+  state.email = null;
+  $('ticketModal')?.remove();
+  $('solvedTicketsModal')?.remove();
+  $('appScreen').classList.add('hidden');
+  $('loginScreen').classList.remove('hidden');
+  $('loginForm').reset();
+  try {
+    await signOut;
+  } catch {
+    showToast('Server sign-out could not be confirmed.');
+  }
+}
+
+function navigate(page, options) {
+  const items = navigation[state.role];
+  const buttons = items.map(([id, label]) => {
+    const control = button('', () => navigate(id), 'nav-btn');
+    control.classList.toggle('active', id === page);
+    control.append('▸ ', element('span', '', label));
+    return control;
+  });
+  $('sidebarNav').replaceChildren(...buttons);
+  $('pageTitle').textContent = items.find(([id]) => id === page)?.[1] ?? 'Dashboard';
+  return pages[page](options);
+}
+
+function startApp() {
+  $('loginScreen').classList.add('hidden');
+  $('appScreen').classList.remove('hidden');
+  $('userEmail').textContent = state.email;
+  $('userRole').textContent = state.role;
+  $('userInitial').textContent = state.email.charAt(0).toUpperCase();
+  return navigate('home');
+}
+
+function statCards(values) {
+  const container = element('div', 'stats');
+  for (const [label, count] of values) {
+    const card = element('div', 'stat');
+    card.append(element('span', '', label), element('strong', '', count));
+    container.append(card);
+  }
+  return container;
+}
+
+function table(headings, rows) {
+  const wrapper = element('div', 'table-wrap');
+  const tableElement = element('table', 'table');
+  const header = tableElement.createTHead().insertRow();
+  for (const label of headings) {
+    const heading = element('th', '', label);
+    heading.scope = 'col';
+    header.append(heading);
+  }
+  const body = tableElement.createTBody();
+  for (const values of rows) {
+    const row = body.insertRow();
+    for (const value of values) {
+      row.insertCell().append(value);
+    }
+  }
+  wrapper.append(tableElement);
+  return wrapper;
+}
+
+function badge(value) {
+  const label = element('span', 'badge', value);
+  if (ticketStatuses.includes(value) || ticketPriorities.includes(value)) {
+    label.classList.add(value);
+  }
+  return label;
+}
+
+function ticketTable(tickets, action = 'View', emptyText = 'No tickets found.') {
+  if (tickets.length === 0) {
+    return element('div', 'empty', emptyText);
+  }
+  const rows = tickets.map(ticket => [
+    '#' + ticket.id,
+    element('strong', '', ticket.title),
+    ticket.bankingClient,
+    badge(ticket.priority),
+    badge(ticket.status),
+    button(action, () => viewTicket(ticket.id))
+  ]);
+  return table(['ID', 'Title', 'Client', 'Priority', 'Status', 'Action'], rows);
+}
+
+async function loadPageData(request, retry = () => navigate('home')) {
+  const content = $('pageContent');
+  const token = state.token;
+  const loading = element('div', 'loading', 'Loading...');
+  content.replaceChildren(loading);
+  const isCurrent = () => token === state.token && content.firstElementChild === loading;
+
+  try {
+    const data = await request();
+    return isCurrent() ? data : null;
+  } catch (error) {
+    if (isCurrent()) {
+      const errorPanel = panel('Dashboard could not load',
+        element('p', '', error.message), button('Retry', retry));
+      errorPanel.classList.add('error');
+      content.replaceChildren(errorPanel);
+    }
+    return null;
+  }
+}
+
+function ticketCount(tickets, status) {
+  return tickets.filter(ticket => ticket.status === status).length;
+}
+
+async function requestorOverview() {
+  const tickets = await loadPageData(() => api(ticketPaths.REQUESTOR));
+  if (tickets === null) {
+    return;
+  }
+  const summary = statCards([
+    ['My tickets', tickets.length],
+    ['Open', ticketCount(tickets, 'OPEN')],
+    ['In progress', ticketCount(tickets, 'IN_PROGRESS')],
+    ['Resolved', ticketCount(tickets, 'RESOLVED')]
+  ]);
+  const recent = panel('Recent tickets', ticketTable(tickets.slice(0, 8)));
+  recent.firstElementChild.append(button('+ New ticket', () => navigate('create'), 'small-btn primary'));
+  $('pageContent').replaceChildren(summary, recent);
+}
+
+async function supportOverview() {
+  const result = await loadPageData(() => Promise.all([
+    api(ticketPaths.SUPPORT_ENGINEER), api('/api/support/tickets/open')
+  ]));
+  if (result === null) {
+    return;
+  }
+  const [assigned, open] = result;
+  const summary = statCards([
+    ['Assigned', assigned.length],
+    ['Open', ticketCount(assigned, 'OPEN')],
+    ['In progress', ticketCount(assigned, 'IN_PROGRESS')],
+    ['Open queue', open.length]
+  ]);
+  $('pageContent').replaceChildren(summary, panel('Assigned tickets', ticketTable(assigned.slice(0, 8))));
+}
+
+async function adminOverview() {
+  const dashboard = await loadPageData(() => api('/api/admin/dashboard'));
+  if (dashboard === null) {
+    return;
+  }
+  const summary = statCards([
+    ['All tickets', dashboard.totalTickets],
+    ['Open', dashboard.openTickets],
+    ['In progress', dashboard.inProgressTickets],
+    ['Support engineers', dashboard.supportEngineers]
+  ]);
+  $('pageContent').replaceChildren(summary, panel('Latest tickets', ticketTable(dashboard.latestTickets)));
+}
+
+const overviews = { REQUESTOR: requestorOverview, SUPPORT_ENGINEER: supportOverview, ADMIN: adminOverview };
+
+async function showTicketList(title, path, canCreate = false) {
+  const tickets = await loadPageData(() => api(path));
+  if (tickets !== null) {
+    const list = panel(title, ticketTable(tickets));
+    if (canCreate) {
+      list.firstElementChild.append(button('+ Create ticket', () => navigate('create'), 'small-btn primary'));
+    }
+    $('pageContent').replaceChildren(list);
+  }
+}
+
+async function showAdminTickets(cursors = [null]) {
+  const cursor = cursors.at(-1);
+  const query = cursor === null ? '' : '?' + new URLSearchParams({ before: cursor });
+  const page = await loadPageData(() => api('/api/admin/tickets/page' + query), () => navigate('all', cursors));
+  if (page === null) {
+    return;
+  }
+
+  const list = panel('All Tickets', ticketTable(page.tickets));
+  const hasPrevious = cursors.length > 1;
+  const hasNext = page.nextBefore != null;
+  if (hasPrevious || hasNext) {
+    const pagination = element('nav', 'ticket-pagination');
+    pagination.setAttribute('aria-label', 'Ticket pages');
+    const previous = button('Previous', () => navigate('all', cursors.slice(0, -1)));
+    previous.disabled = !hasPrevious;
+    const next = button('Next', () => navigate('all', [...cursors, page.nextBefore]));
+    next.disabled = !hasNext;
+    pagination.append(previous, element('span', '', 'Page ' + cursors.length), next);
+    list.append(pagination);
+  }
+  $('pageContent').replaceChildren(list);
+}
+
+function field(id, label, control) {
+  const group = element('div');
+  const caption = element('label', 'form-label', label);
+  caption.htmlFor = id;
+  control.id = id;
+  control.classList.add('form-control');
+  group.append(caption, control);
+  return group;
+}
+
+function input(name, type = 'text', properties = {}) {
+  return Object.assign(element('input'), { name, type, required: true }, properties);
+}
+
+function select(name, options, selected) {
+  const control = element('select');
+  control.name = name;
+  for (const [value, label] of options) {
+    const option = element('option', '', label);
+    option.value = value;
+    control.append(option);
+  }
+  if (selected !== undefined) {
+    control.value = selected;
+  }
+  return control;
+}
+
+function onSubmit(form, submit) {
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const submitter = event.submitter;
+    if (submitter) {
+      submitter.disabled = true;
+    }
+    try {
+      await submit(Object.fromEntries(new FormData(form)));
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      if (submitter) {
+        submitter.disabled = false;
+      }
+    }
+  });
+}
+
+function submitButton(label) {
+  const control = element('button', 'primary-btn', label);
+  control.type = 'submit';
+  return control;
+}
+
+function showCreateTicket() {
+  const form = element('form', 'form-grid');
+  const description = Object.assign(element('textarea'), { name: 'description', rows: 5, required: true });
+  const descriptionField = field('ticketDescription', 'Description', description);
+  descriptionField.classList.add('full-span');
+  const submit = element('div', 'full-span');
+  submit.append(submitButton('Create Ticket'));
+
+  const categories = ['LOGIN', 'PAYMENT', 'ACCOUNT', 'TECHNICAL', 'OTHER'];
+  form.append(
+    field('bankingClientId', 'Banking Client ID', input('bankingClientId', 'number')),
+    field('ticketTitle', 'Title', input('title')),
+    descriptionField,
+    field('ticketCategory', 'Category', select('category', categories.map(value => [value, value]))),
+    field('ticketPriority', 'Priority', select('priority', ticketPriorities.map(value => [value, value]), 'MEDIUM')),
+    field('ticketAttachment', 'Attachment', input('attachment', 'text', { required: false, placeholder: 'Optional URL/path' })),
+    submit
+  );
+  onSubmit(form, async data => {
+    await api('/api/tickets', {
+      method: 'POST', body: { ...data, bankingClientId: Number(data.bankingClientId) }
+    });
+    showToast('Ticket created');
+    await navigate('tickets');
+  });
+  $('pageContent').replaceChildren(panel('Create Ticket', form));
+}
+
+function createUserForm(title, prefix, path) {
+  const form = element('form', 'user-form');
+  form.append(
+    field(prefix + 'Name', 'Name', input('name')),
+    field(prefix + 'Email', 'Email', input('email', 'email')),
+    field(prefix + 'Password', 'Password', input('password', 'password', { minLength: 6, autocomplete: 'new-password' })),
+    submitButton(title)
+  );
+  onSubmit(form, async data => {
+    await api(path, { method: 'POST', body: data });
+    form.reset();
+    showToast('User created successfully');
+  });
+  return panel(title, form);
+}
+
+function showCreateUsers() {
+  const grid = element('div', 'grid-2');
+  grid.append(
+    createUserForm('Create Requestor', 'requestor', '/api/admin/users/requestor'),
+    createUserForm('Create Support Engineer', 'support', '/api/admin/users/support')
+  );
+  $('pageContent').replaceChildren(grid);
+}
+
+function listItem(title, ...lines) {
+  const item = element('div', 'list-item');
+  item.append(element('strong', '', title), ...lines.map(line => element('p', '', line)));
+  return item;
+}
+
+async function showEngineers() {
+  const engineers = await loadPageData(() => api('/api/admin/users/support'));
+  if (engineers === null) {
+    return;
+  }
+  const list = element('div', 'list');
+  const items = engineers.map(engineer => listItem(engineer.name, engineer.email));
+  if (items.length === 0) {
+    items.push(element('div', 'empty', 'No support engineers found.'));
+  }
+  list.append(...items);
+  $('pageContent').replaceChildren(panel('Support Engineers', list));
+}
+
+async function showPerformance() {
+  const engineers = await loadPageData(() => api('/api/admin/support/performance'));
+  if (engineers === null) {
+    return;
+  }
+
+  const rows = engineers.map(engineer => [
+    element('strong', '', engineer.name),
+    String(engineer.pendingTickets),
+    String(engineer.attendedTickets),
+    button('View Solved Tickets', () => viewSolvedTickets(engineer))
+  ]);
+  const results = rows.length
+    ? table(['Engineer', 'Pending', 'Attended', 'Action'], rows)
+    : element('div', 'empty', 'No data');
+  $('pageContent').replaceChildren(panel('Support Performance', results));
+}
+
+const pages = {
+  home: () => overviews[state.role](),
+  tickets: () => showTicketList('My Tickets', '/api/tickets/my-tickets', true),
+  assigned: () => showTicketList('Assigned Tickets', ticketPaths.SUPPORT_ENGINEER),
+  all: showAdminTickets,
+  create: showCreateTicket,
+  users: showEngineers,
+  performance: showPerformance,
+  'create-user': showCreateUsers
 };
+
+function openModal(id, title, ...contents) {
+  $(id)?.remove();
+  const modal = element('div', 'modal');
+  modal.id = id;
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  const card = element('div', 'modal-card');
+  const header = element('div', 'modal-head');
+  const heading = element('h3', '', title);
+  heading.id = id + 'Title';
+  modal.setAttribute('aria-labelledby', heading.id);
+  const close = button('✕', () => modal.remove(), 'close');
+  close.setAttribute('aria-label', 'Close dialog');
+  header.append(heading, close);
+  card.append(header, ...contents);
+  modal.append(card);
+  document.body.append(modal);
+  close.focus();
+}
+
+function supportActions(id, path) {
+  const statusButtons = element('div', 'action-row');
+  for (const status of ticketStatuses) {
+    statusButtons.append(button(status, async () => {
+      try {
+        await api(path + '/status', { method: 'POST', body: { status } });
+        showToast('Status updated');
+        $('ticketModal')?.remove();
+        await navigate('assigned');
+      } catch (error) {
+        showToast(error.message);
+      }
+    }));
+  }
+
+  const form = element('form', 'user-form');
+  const comment = Object.assign(element('textarea'), {
+    name: 'comment', rows: 4, required: true, placeholder: 'Write a comment for this ticket...'
+  });
+  form.append(field('ticketComment', 'Comment', comment), submitButton('Add Comment'));
+  onSubmit(form, async data => {
+    const text = data.comment.trim();
+    if (text) {
+      await api(path + '/comments', { method: 'POST', body: { comment: text } });
+      showToast('Comment added successfully');
+      await viewTicket(id);
+    }
+  });
+  return [panel('Update status', statusButtons), panel('Add comment', form)];
+}
+
+function adminActions(path, engineers) {
+  const options = [['', 'Select support engineer']];
+  for (const engineer of engineers) {
+    options.push([engineer.id, engineer.name + ' — ' + engineer.email]);
+  }
+  const engineerSelect = select('supportEngineerId', options);
+  const assignment = element('div', 'form-grid');
+  const engineerField = field('engineerSelect', 'Support Engineer', engineerSelect);
+  engineerField.classList.add('full-span');
+  assignment.append(
+    engineerField,
+    button('Assign', () => assignTicket(path, engineerSelect, false), 'small-btn primary'),
+    button('Reassign', () => assignTicket(path, engineerSelect, true))
+  );
+  return panel('Ticket assignment', assignment);
+}
+
+async function assignTicket(path, engineerSelect, reassign) {
+  if (!engineerSelect.value) {
+    showToast('Please select a support engineer');
+    return;
+  }
+  const action = reassign ? '/reassign' : '/assign';
+  try {
+    await api(path + action, { method: 'POST', body: { supportEngineerId: Number(engineerSelect.value) } });
+    showToast(reassign ? 'Ticket reassigned successfully' : 'Ticket assigned successfully');
+    $('ticketModal')?.remove();
+    $('solvedTicketsModal')?.remove();
+    await navigate('all');
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+async function getTicketHistory(path, role) {
+  try {
+    return await api(path + '/history');
+  } catch (error) {
+    if (role !== 'REQUESTOR') {
+      throw error;
+    }
+    return [];
+  }
+}
+
+async function viewTicket(id) {
+  const { role, token } = state;
+  const path = ticketPaths[role] + '/' + encodeURIComponent(id);
+  try {
+    const [ticket, history, comments, engineers] = await Promise.all([
+      api(path),
+      getTicketHistory(path, role),
+      role === 'REQUESTOR' ? api(path + '/comments') : [],
+      role === 'ADMIN' ? api('/api/admin/users/support') : []
+    ]);
+    if (token !== state.token) {
+      return;
+    }
+
+    const details = element('div', 'panel');
+    const badges = element('p');
+    badges.append(badge(ticket.priority), ' ', badge(ticket.status));
+    details.append(
+      element('p', '', ticket.description),
+      badges,
+      element('p', 'muted', 'Client: ' + ticket.bankingClient + ' · Category: ' + ticket.category)
+    );
+    const sections = [details];
+    if (role === 'ADMIN') {
+      sections.push(adminActions(path, engineers));
+    } else if (role === 'SUPPORT_ENGINEER') {
+      sections.push(...supportActions(id, path));
+    }
+    if (comments.length) {
+      sections.push(panel('Comments',
+        ...comments.map(comment => listItem(comment.supportEngineer, comment.comment))));
+    }
+    if (history.length) {
+      sections.push(panel('History', ...history.map(entry =>
+        listItem(entry.action + ' · ' + entry.performedBy, entry.details + ' · ' + entry.createdAt))));
+    }
+    openModal('ticketModal', '#' + ticket.id + ' · ' + ticket.title, ...sections);
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+async function viewSolvedTickets(engineer) {
+  const token = state.token;
+  try {
+    const tickets = await api('/api/admin/support/' + encodeURIComponent(engineer.id) + '/solved-tickets');
+    if (token === state.token) {
+      const results = ticketTable(tickets, 'View History', 'No solved tickets found for this engineer.');
+      openModal('solvedTicketsModal', 'Solved Tickets · ' + engineer.name, results);
+    }
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+$('logoutBtn').addEventListener('click', logout);
+$('togglePassword').addEventListener('click', () => {
+  const password = $('password');
+  const show = password.type === 'password';
+  password.type = show ? 'text' : 'password';
+  $('togglePassword').textContent = show ? 'Hide' : 'Show';
+});
+
+$('loginForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const loginError = $('loginError');
+  const loginButton = $('loginBtn');
+  loginError.textContent = '';
+  loginButton.disabled = true;
+  loginButton.textContent = 'Signing in...';
+  try {
+    const email = $('email').value.trim();
+    const data = await api('/api/auth/login', { method: 'POST', body: { email, password: $('password').value } });
+    setSession(data, email);
+    await startApp();
+  } catch (error) {
+    loginError.textContent = error.message || 'Login failed';
+  } finally {
+    loginButton.disabled = false;
+    loginButton.textContent = 'Sign in';
+  }
+});
+
+if (state.token && Object.hasOwn(navigation, state.role) && state.email) {
+  startApp();
+}

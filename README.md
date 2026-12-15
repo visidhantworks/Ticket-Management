@@ -161,6 +161,12 @@ spring.datasource.password=${DATABASE_PASSWORD}
 jwt.secret=${JWT_SECRET}
 ```
 
+For local development, these settings can also live in `config/application.properties`.
+Spring Boot loads this file from the project directory. Git and Docker ignore it.
+To seed demo accounts in a fresh local database, set the passwords through
+`TICKET_DEMO_REQUESTOR_PASSWORD`, `TICKET_DEMO_SUPPORT_PASSWORD` and
+`TICKET_DEMO_SUPPORT2_PASSWORD`. An unset password skips that account.
+
 ## Run Locally
 
 ``` bash
